@@ -25,9 +25,9 @@ import java.util.*
 data class SaleItem(
     val id: String = UUID.randomUUID().toString(),
     val time: String = "",
-    val name: String,
-    val buyPrice: Double,
-    val sellPrice: Double
+    var name: String,
+    var buyPrice: Double,
+    var sellPrice: Double
 ) {
     val profit: Double get() = sellPrice - buyPrice
 }
@@ -50,6 +50,7 @@ class MainActivity : AppCompatActivity() {
 
     private val prefs by lazy { getSharedPreferences("sales_profit_db", Context.MODE_PRIVATE) }
     private val shifts = mutableListOf<ShiftRecord>()
+    private val expandedShiftIds = mutableSetOf<String>()
     private lateinit var currentShift: ShiftRecord
 
     private lateinit var shiftDateText: TextView
@@ -84,8 +85,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.parseColor("#0D1117")
-        window.navigationBarColor = Color.parseColor("#0D1117")
+        window.statusBarColor = Color.parseColor("#EFE9DD")
+        window.navigationBarColor = Color.parseColor("#EFE9DD")
 
         loadData()
         buildUI()
@@ -93,7 +94,7 @@ class MainActivity : AppCompatActivity() {
     }
     private fun buildUI() {
         val scroll = ScrollView(this).apply {
-            setBackgroundColor(Color.parseColor("#0D1117"))
+            setBackgroundColor(Color.parseColor("#EFE9DD"))
             isFillViewport = true
         }
 
@@ -106,7 +107,7 @@ class MainActivity : AppCompatActivity() {
             text = "Прибыль продаж"
             textSize = 26f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#F0F6FC"))
+            setTextColor(Color.parseColor("#2C251D"))
         }
         root.addView(titleText)
 
@@ -118,7 +119,7 @@ class MainActivity : AppCompatActivity() {
         shiftDateText = TextView(this).apply {
             textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#8B949E"))
+            setTextColor(Color.parseColor("#6E6254"))
         }
         shiftStatusBadge = TextView(this).apply {
             textSize = 12f
@@ -137,7 +138,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         rentInput = createInputField("Сумма аренды, ₽", InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
-        btnSaveRent = createButton("Сохранить", "#1F6FEB", Color.WHITE).apply {
+        btnSaveRent = createButton("Сохранить", "#2563EB", Color.WHITE).apply {
             setPadding(dp(18), dp(13), dp(18), dp(13))
             setOnClickListener { saveRent() }
         }
@@ -155,19 +156,19 @@ class MainActivity : AppCompatActivity() {
             text = "⚠ Сначала введите и сохраните ежедневную аренду"
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#F0883E"))
+            setTextColor(Color.parseColor("#92400E"))
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = createRoundedBg("#2A1B0E", 10f, "#9E6A03")
+            background = createRoundedBg("#FDE68A", 10f, "#D97706")
         }
         saleCard.addView(rentWarningBanner, marginBottom(12))
 
         nameInput = AutoCompleteTextView(this).apply {
             hint = "Наименование товара"
             textSize = 15f
-            setTextColor(Color.parseColor("#F0F6FC"))
-            setHintTextColor(Color.parseColor("#6E7681"))
+            setTextColor(Color.parseColor("#2C251D"))
+            setHintTextColor(Color.parseColor("#9A8E7E"))
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = createRoundedBg("#0D1117", 10f, "#30363D")
+            background = createRoundedBg("#F5F0E6", 10f, "#D4CBB9")
             threshold = 1
         }
         saleCard.addView(nameInput, marginBottom(10))
@@ -184,7 +185,7 @@ class MainActivity : AppCompatActivity() {
         pricesRow.addView(sellInput, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         saleCard.addView(pricesRow, marginBottom(12))
 
-        btnAddSale = createButton("+ Добавить продажу", "#238636", Color.WHITE).apply {
+        btnAddSale = createButton("+ Добавить продажу", "#2F6F4E", Color.WHITE).apply {
             setOnClickListener { addSale() }
         }
         saleCard.addView(btnAddSale)
@@ -198,17 +199,17 @@ class MainActivity : AppCompatActivity() {
         summaryNetText = addSummaryRow(summaryCard, "Итог после аренды:", false)
 
         val divider = View(this).apply {
-            setBackgroundColor(Color.parseColor("#30363D"))
+            setBackgroundColor(Color.parseColor("#DDD4C3"))
         }
         summaryCard.addView(divider, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(1)).apply {
             topMargin = dp(8)
             bottomMargin = dp(8)
         })
 
-        summarySalaryText = addSummaryRow(summaryCard, "Зарплата продавца (60%):", true, "#58A6FF")
-        summaryRemainderText = addSummaryRow(summaryCard, "Остаток после з/п:", true, "#3FB950")
+        summarySalaryText = addSummaryRow(summaryCard, "Зарплата продавца (60%):", true, "#1D4ED8")
+        summaryRemainderText = addSummaryRow(summaryCard, "Остаток после з/п:", true, "#15803D")
 
-        btnCloseShift = createButton("✓ Закрыть смену", "#238636", Color.WHITE).apply {
+        btnCloseShift = createButton("✓ Закрыть смену", "#2F6F4E", Color.WHITE).apply {
             setOnClickListener { toggleShiftClosed(true) }
         }
         summaryCard.addView(btnCloseShift, LinearLayout.LayoutParams(
@@ -219,11 +220,11 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             visibility = View.GONE
         }
-        val btnNewShift = createButton("+ Новая смена", "#238636", Color.WHITE).apply {
+        val btnNewShift = createButton("+ Новая смена", "#2F6F4E", Color.WHITE).apply {
             textSize = 13f
             setOnClickListener { openNewShiftManually() }
         }
-        val btnReopen = createButton("↺ Вернуть эту", "#9E6A03", Color.WHITE).apply {
+        val btnReopen = createButton("↺ Вернуть эту", "#B45309", Color.WHITE).apply {
             textSize = 13f
             setOnClickListener { toggleShiftClosed(false) }
         }
@@ -239,13 +240,13 @@ class MainActivity : AppCompatActivity() {
         val exportRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        val btnTgShift = createButton("📸 Чек в Telegram", "#1F6FEB", Color.WHITE).apply {
+        val btnTgShift = createButton("📸 Чек в Telegram", "#0284C7", Color.WHITE).apply {
             textSize = 13f
             setOnClickListener { shareShiftAsImage(currentShift) }
         }
-        val btnExcelAll = createButton("📊 Журнал Excel", "#21262D", Color.parseColor("#C9D1D9")).apply {
+        val btnExcelAll = createButton("📊 Журнал Excel", "#EAE2D3", Color.parseColor("#3B332A")).apply {
             textSize = 13f
-            background = createRoundedBg("#21262D", 10f, "#30363D")
+            background = createRoundedBg("#EAE2D3", 10f, "#CFC5B2")
             setOnClickListener { exportExcelAndShare(shifts, "journal_prodazh.csv") }
         }
         exportRow.addView(btnTgShift, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -276,15 +277,15 @@ class MainActivity : AppCompatActivity() {
             text = "Журнал смен"
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#F0F6FC"))
+            setTextColor(Color.parseColor("#2C251D"))
         }
         val btnClearHistory = TextView(this).apply {
             text = "Очистить всё"
             textSize = 12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#F85149"))
+            setTextColor(Color.parseColor("#B91C1C"))
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = createRoundedBg("#21262D", 8f, "#30363D")
+            background = createRoundedBg("#FEE2E2", 8f, "#FCA5A5")
             setOnClickListener { confirmClearHistory() }
         }
         historyHeader.addView(historyTitle, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -300,6 +301,7 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(root)
         setContentView(scroll)
     }
+
     private fun saveRent() {
         if (currentShift.isClosed) {
             Toast.makeText(this, "Смена закрыта", Toast.LENGTH_SHORT).show()
@@ -378,6 +380,7 @@ class MainActivity : AppCompatActivity() {
             .setMessage("Все сохранённые смены и продажи будут удалены безвозвратно.")
             .setPositiveButton("Удалить") { _, _ ->
                 shifts.clear()
+                expandedShiftIds.clear()
                 val today = getTodayDate()
                 val savedRent = if (prefs.contains("last_rent")) prefs.getFloat("last_rent", 0f).toDouble() else null
                 currentShift = ShiftRecord(date = today, startTime = getCurrentTime(), rent = savedRent)
@@ -396,8 +399,8 @@ class MainActivity : AppCompatActivity() {
 
         if (currentShift.isClosed) {
             shiftStatusBadge.text = "ЗАКРЫТА"
-            shiftStatusBadge.setTextColor(Color.parseColor("#F85149"))
-            shiftStatusBadge.background = createRoundedBg("#301419", 8f, "#8E1519")
+            shiftStatusBadge.setTextColor(Color.parseColor("#B91C1C"))
+            shiftStatusBadge.background = createRoundedBg("#FEE2E2", 8f, "#FCA5A5")
             btnCloseShift.visibility = View.GONE
             closedActionsRow.visibility = View.VISIBLE
             rentInput.isEnabled = false
@@ -408,8 +411,8 @@ class MainActivity : AppCompatActivity() {
             btnAddSale.isEnabled = false
         } else {
             shiftStatusBadge.text = "ОТКРЫТА"
-            shiftStatusBadge.setTextColor(Color.parseColor("#3FB950"))
-            shiftStatusBadge.background = createRoundedBg("#122B1B", 8f, "#238636")
+            shiftStatusBadge.setTextColor(Color.parseColor("#15803D"))
+            shiftStatusBadge.background = createRoundedBg("#DCFCE7", 8f, "#86EFAC")
             btnCloseShift.visibility = View.VISIBLE
             closedActionsRow.visibility = View.GONE
             rentInput.isEnabled = true
@@ -439,14 +442,13 @@ class MainActivity : AppCompatActivity() {
         renderHistory()
         updateAutoComplete()
     }
-
     private fun renderCurrentSales() {
         salesListContainer.removeAllViews()
         if (currentShift.sales.isEmpty()) {
             val empty = TextView(this).apply {
                 text = "Продаж за эту смену пока нет"
                 textSize = 14f
-                setTextColor(Color.parseColor("#8B949E"))
+                setTextColor(Color.parseColor("#786C5E"))
             }
             salesListContainer.addView(empty)
             return
@@ -457,19 +459,12 @@ class MainActivity : AppCompatActivity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(10), dp(12), dp(10))
-                background = createRoundedBg("#0D1117", 10f, "#30363D")
+                background = createRoundedBg("#F5F0E6", 10f, "#DDD4C3")
                 setOnClickListener {
                     if (!currentShift.isClosed) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("Удалить продажу?")
-                            .setMessage("${item.name} (${moneyFormat.format(item.sellPrice)} ₽)")
-                            .setPositiveButton("Удалить") { _, _ ->
-                                currentShift.sales.removeAt(index)
-                                saveData()
-                                refreshAll()
-                            }
-                            .setNegativeButton("Отмена", null)
-                            .show()
+                        showEditSaleDialog(index, item)
+                    } else {
+                        Toast.makeText(this@MainActivity, "Сначала откройте смену обратно для редактирования", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -482,12 +477,12 @@ class MainActivity : AppCompatActivity() {
                 text = "${currentShift.sales.size - index}. ${item.name}$timeTag"
                 textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#F0F6FC"))
+                setTextColor(Color.parseColor("#2C251D"))
             }
             val sub = TextView(this).apply {
                 text = "Закуп: ${moneyFormat.format(item.buyPrice)} ₽  →  Продажа: ${moneyFormat.format(item.sellPrice)} ₽"
                 textSize = 12f
-                setTextColor(Color.parseColor("#8B949E"))
+                setTextColor(Color.parseColor("#6E6254"))
                 setPadding(0, dp(2), 0, 0)
             }
             leftCol.addView(title)
@@ -498,7 +493,7 @@ class MainActivity : AppCompatActivity() {
                 text = "$sign${moneyFormat.format(item.profit)} ₽"
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (item.profit >= 0) Color.parseColor("#3FB950") else Color.parseColor("#F85149"))
+                setTextColor(if (item.profit >= 0) Color.parseColor("#15803D") else Color.parseColor("#B91C1C"))
             }
 
             row.addView(leftCol, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -507,14 +502,81 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun showEditSaleDialog(index: Int, item: SaleItem) {
+        val dialogLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(16), dp(20), dp(8))
+        }
+
+        val editName = EditText(this).apply {
+            hint = "Наименование товара"
+            setText(item.name)
+            textSize = 15f
+        }
+        val editBuy = EditText(this).apply {
+            hint = "Закуп, ₽"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(formatCleanNumber(item.buyPrice))
+            textSize = 15f
+        }
+        val editSell = EditText(this).apply {
+            hint = "Продажа, ₽"
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            setText(formatCleanNumber(item.sellPrice))
+            textSize = 15f
+        }
+
+        dialogLayout.addView(TextView(this).apply { text = "Наименование:"; textSize = 12f })
+        dialogLayout.addView(editName, marginBottom(10))
+        dialogLayout.addView(TextView(this).apply { text = "Закуп, ₽:"; textSize = 12f })
+        dialogLayout.addView(editBuy, marginBottom(10))
+        dialogLayout.addView(TextView(this).apply { text = "Цена продажи, ₽:"; textSize = 12f })
+        dialogLayout.addView(editSell)
+
+        AlertDialog.Builder(this)
+            .setTitle("Редактировать продажу")
+            .setView(dialogLayout)
+            .setPositiveButton("Сохранить") { _, _ ->
+                val newName = editName.text.toString().trim()
+                val newBuy = editBuy.text.toString().replace(',', '.').toDoubleOrNull()
+                val newSell = editSell.text.toString().replace(',', '.').toDoubleOrNull()
+                if (newName.isEmpty() || newBuy == null || newSell == null) {
+                    Toast.makeText(this, "Проверьте правильность заполнения полей", Toast.LENGTH_SHORT).show()
+                } else {
+                    item.name = newName
+                    item.buyPrice = newBuy
+                    item.sellPrice = newSell
+                    saveData()
+                    refreshAll()
+                    Toast.makeText(this, "Продажа обновлена", Toast.LENGTH_SHORT).show()
+                }
+            }
+            .setNeutralButton("Удалить") { _, _ ->
+                currentShift.sales.removeAt(index)
+                saveData()
+                refreshAll()
+                Toast.makeText(this, "Продажа удалена", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Отмена", null)
+            .show()
+    }
     private fun renderHistory() {
         historyContainer.removeAllViews()
         shifts.forEach { shift ->
+            val isExpanded = expandedShiftIds.contains(shift.id)
+
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = createRoundedBg("#0D1117", 10f, "#30363D")
-                setOnClickListener { showShiftSalesDialog(shift) }
+                background = createRoundedBg("#F5F0E6", 10f, "#DDD4C3")
+                setOnClickListener {
+                    if (expandedShiftIds.contains(shift.id)) {
+                        expandedShiftIds.remove(shift.id)
+                    } else {
+                        expandedShiftIds.add(shift.id)
+                    }
+                    renderHistory()
+                }
             }
 
             val topRow = LinearLayout(this).apply {
@@ -523,17 +585,18 @@ class MainActivity : AppCompatActivity() {
             }
             val startTag = if (shift.startTime.isNotEmpty()) " (${shift.startTime})" else ""
             val currentTag = if (shift.id == currentShift.id) " • текущая" else ""
+            val arrowTag = if (isExpanded) "▲ " else "▼ "
             val dateLbl = TextView(this).apply {
-                text = "${shift.date}$startTag$currentTag"
+                text = "$arrowTag${shift.date}$startTag$currentTag"
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#F0F6FC"))
+                setTextColor(Color.parseColor("#2C251D"))
             }
             val netLbl = TextView(this).apply {
                 text = "Остаток: ${moneyFormat.format(shift.ownerRemainder)} ₽"
                 textSize = 13f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.parseColor("#3FB950"))
+                setTextColor(Color.parseColor("#15803D"))
             }
             topRow.addView(dateLbl, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             topRow.addView(netLbl)
@@ -541,27 +604,74 @@ class MainActivity : AppCompatActivity() {
 
             val details = TextView(this).apply {
                 val rentStr = if (shift.rent != null) "${moneyFormat.format(shift.rent!!)} ₽" else "не сохранена"
-                text = "Продаж: ${shift.sales.size} (нажмите, чтобы открыть список) | Аренда: $rentStr\n" +
+                val hintAction = if (isExpanded) "свернуть список" else "развернуть продажи"
+                text = "Продаж: ${shift.sales.size} ($hintAction) | Аренда: $rentStr\n" +
                         "Грязная: ${moneyFormat.format(shift.grossProfit)} ₽ | Чистая: ${moneyFormat.format(shift.netAfterRent)} ₽\n" +
                         "Зарплата (60%): ${moneyFormat.format(shift.sellerSalary)} ₽"
                 textSize = 12f
-                setTextColor(Color.parseColor("#8B949E"))
+                setTextColor(Color.parseColor("#6E6254"))
                 setPadding(0, dp(6), 0, dp(8))
             }
             card.addView(details)
 
+            if (isExpanded) {
+                val expandedBox = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(10), dp(10), dp(10), dp(10))
+                    background = createRoundedBg("#FAF8F3", 8f, "#D4CBB9")
+                }
+
+                if (shift.sales.isEmpty()) {
+                    expandedBox.addView(TextView(this).apply {
+                        text = "Продаж за эту смену нет"
+                        textSize = 12f
+                        setTextColor(Color.parseColor("#786C5E"))
+                    })
+                } else {
+                    shift.sales.asReversed().forEachIndexed { idx, item ->
+                        val tStr = if (item.time.isNotEmpty()) "[${item.time}] " else ""
+                        val sign = if (item.profit >= 0) "+" else ""
+                        val itemLine = TextView(this).apply {
+                            text = "${idx + 1}. $tStr${item.name}\n" +
+                                    "    Закуп: ${moneyFormat.format(item.buyPrice)} ₽ → Продажа: ${moneyFormat.format(item.sellPrice)} ₽ ($sign${moneyFormat.format(item.profit)} ₽)"
+                            textSize = 12f
+                            setTextColor(Color.parseColor("#2C251D"))
+                            setPadding(0, dp(3), 0, dp(5))
+                        }
+                        expandedBox.addView(itemLine)
+                    }
+                }
+
+                if (shift.id != currentShift.id) {
+                    val btnSwitch = createButton("Переключиться на эту смену", "#D97706", Color.WHITE).apply {
+                        textSize = 12f
+                        setPadding(dp(8), dp(8), dp(8), dp(8))
+                        setOnClickListener {
+                            currentShift = shift
+                            rentInput.setText(if (shift.rent != null) formatCleanNumber(shift.rent!!) else "")
+                            refreshAll()
+                        }
+                    }
+                    expandedBox.addView(btnSwitch, LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = dp(6) })
+                }
+
+                card.addView(expandedBox, marginBottom(8))
+            }
+
             val btnsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
-            val btnImg = createButton("📸 Чек в Telegram", "#1F6FEB", Color.WHITE).apply {
+            val btnImg = createButton("📸 Чек в Telegram", "#0284C7", Color.WHITE).apply {
                 textSize = 12f
                 setPadding(dp(8), dp(8), dp(8), dp(8))
                 setOnClickListener { shareShiftAsImage(shift) }
             }
-            val btnCsv = createButton("📄 Excel за смену", "#21262D", Color.parseColor("#C9D1D9")).apply {
+            val btnCsv = createButton("📄 Excel за смену", "#EAE2D3", Color.parseColor("#3B332A")).apply {
                 textSize = 12f
                 setPadding(dp(8), dp(8), dp(8), dp(8))
-                background = createRoundedBg("#21262D", 10f, "#30363D")
+                background = createRoundedBg("#EAE2D3", 10f, "#CFC5B2")
                 setOnClickListener { exportExcelAndShare(listOf(shift), "smena_${shift.date.replace('.', '_').replace(' ', '_')}.csv") }
             }
             btnsRow.addView(btnImg, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
@@ -572,39 +682,6 @@ class MainActivity : AppCompatActivity() {
 
             historyContainer.addView(card, marginBottom(10))
         }
-    }
-
-    private fun showShiftSalesDialog(shift: ShiftRecord) {
-        val sb = StringBuilder()
-        if (shift.startTime.isNotEmpty()) {
-            sb.append("Начало смены: ${shift.startTime}\n")
-        }
-        sb.append("Статус: ${if (shift.isClosed) "Закрыта" else "Открыта"}\n\n")
-
-        if (shift.sales.isEmpty()) {
-            sb.append("Продаж за эту смену не было.")
-        } else {
-            shift.sales.asReversed().forEachIndexed { idx, item ->
-                val tStr = if (item.time.isNotEmpty()) "[${item.time}] " else ""
-                val sign = if (item.profit >= 0) "+" else ""
-                sb.append("${idx + 1}. $tStr${item.name}\n")
-                sb.append("   Закуп: ${moneyFormat.format(item.buyPrice)} ₽ → Продажа: ${moneyFormat.format(item.sellPrice)} ₽ ($sign${moneyFormat.format(item.profit)} ₽)\n\n")
-            }
-        }
-
-        val builder = AlertDialog.Builder(this)
-            .setTitle("Продажи: ${shift.date}")
-            .setMessage(sb.toString().trim())
-            .setPositiveButton("Закрыть", null)
-
-        if (shift.id != currentShift.id) {
-            builder.setNeutralButton("Переключиться на смену") { _, _ ->
-                currentShift = shift
-                rentInput.setText(if (shift.rent != null) formatCleanNumber(shift.rent!!) else "")
-                refreshAll()
-            }
-        }
-        builder.show()
     }
 
     private fun updateAutoComplete() {
@@ -763,7 +840,6 @@ class MainActivity : AppCompatActivity() {
             Toast.makeText(this, "Ошибка создания скриншота: ${e.message}", Toast.LENGTH_LONG).show()
         }
     }
-
     private fun exportExcelAndShare(targetShifts: List<ShiftRecord>, fileName: String) {
         try {
             val sb = StringBuilder()
@@ -901,7 +977,7 @@ class MainActivity : AppCompatActivity() {
         return if (v % 1.0 == 0.0) v.toInt().toString() else String.format(Locale.US, "%.2f", v)
     }
 
-    private fun addSummaryRow(parent: LinearLayout, label: String, isBig: Boolean, valueColorHex: String = "#F0F6FC"): TextView {
+    private fun addSummaryRow(parent: LinearLayout, label: String, isBig: Boolean, valueColorHex: String = "#2C251D"): TextView {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -911,7 +987,7 @@ class MainActivity : AppCompatActivity() {
             text = label
             textSize = if (isBig) 16f else 14f
             typeface = if (isBig) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-            setTextColor(Color.parseColor("#8B949E"))
+            setTextColor(Color.parseColor("#6E6254"))
         }
         val valView = TextView(this).apply {
             textSize = if (isBig) 18f else 15f
@@ -928,7 +1004,7 @@ class MainActivity : AppCompatActivity() {
         return LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(16), dp(16), dp(16))
-            background = createRoundedBg("#161B22", 14f, "#30363D")
+            background = createRoundedBg("#FAF8F3", 14f, "#DDD4C3")
         }
     }
 
@@ -937,7 +1013,7 @@ class MainActivity : AppCompatActivity() {
             text = title
             textSize = 18f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#F0F6FC"))
+            setTextColor(Color.parseColor("#2C251D"))
             setPadding(0, 0, 0, dp(12))
         }
     }
@@ -947,10 +1023,10 @@ class MainActivity : AppCompatActivity() {
             hint = hintText
             inputType = type
             textSize = 15f
-            setTextColor(Color.parseColor("#F0F6FC"))
-            setHintTextColor(Color.parseColor("#6E7681"))
+            setTextColor(Color.parseColor("#2C251D"))
+            setHintTextColor(Color.parseColor("#9A8E7E"))
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = createRoundedBg("#0D1117", 10f, "#30363D")
+            background = createRoundedBg("#F5F0E6", 10f, "#D4CBB9")
         }
     }
 
