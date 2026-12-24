@@ -36,6 +36,7 @@ data class ShiftRecord(
     val id: String = UUID.randomUUID().toString(),
     val date: String,
     val startTime: String = "",
+    var pavilion: Int = 8,
     var rent: Double?,
     var isClosed: Boolean = false,
     val sales: MutableList<SaleItem> = mutableListOf()
@@ -55,6 +56,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var shiftDateText: TextView
     private lateinit var shiftStatusBadge: TextView
+    private val pavilionButtons = mutableListOf<TextView>()
+
     private lateinit var rentInput: EditText
     private lateinit var btnSaveRent: TextView
     private lateinit var rentWarningBanner: TextView
@@ -114,7 +117,7 @@ class MainActivity : AppCompatActivity() {
         val statusRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(6), 0, dp(16))
+            setPadding(0, dp(6), 0, dp(12))
         }
         shiftDateText = TextView(this).apply {
             textSize = 14f
@@ -129,6 +132,35 @@ class MainActivity : AppCompatActivity() {
         statusRow.addView(shiftDateText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         statusRow.addView(shiftStatusBadge)
         root.addView(statusRow)
+
+        val pavilionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = createRoundedBg("#E5DEC9", 12f, "#D4CBB9")
+        }
+        val pavilionsList = listOf(8, 11, 15)
+        pavilionButtons.clear()
+        pavilionsList.forEach { pNum ->
+            val tab = TextView(this).apply {
+                text = "Павильон $pNum"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setPadding(0, dp(9), 0, dp(9))
+                setOnClickListener {
+                    if (!currentShift.isClosed) {
+                        currentShift.pavilion = pNum
+                        prefs.edit().putInt("last_pavilion", pNum).apply()
+                        saveData()
+                        refreshAll()
+                    } else {
+                        Toast.makeText(this@MainActivity, "Сначала откройте смену обратно", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            pavilionButtons.add(tab)
+            pavilionRow.addView(tab, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        root.addView(pavilionRow, marginBottom(14))
 
         val rentCard = createCard()
         rentCard.addView(createCardTitle("Аренда за смену"))
@@ -190,7 +222,6 @@ class MainActivity : AppCompatActivity() {
         }
         saleCard.addView(btnAddSale)
         root.addView(saleCard, marginBottom(14))
-
         val summaryCard = createCard()
         summaryCard.addView(createCardTitle("Итог смены"))
 
@@ -237,26 +268,34 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
         ).apply { topMargin = dp(12) })
 
-        val exportRow = LinearLayout(this).apply {
+        val tgRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
         }
-        val btnTgShift = createButton("📸 Чек в Telegram", "#0284C7", Color.WHITE).apply {
+        val btnTgPhoto = createButton("📸 Чек в Telegram", "#0284C7", Color.WHITE).apply {
             textSize = 13f
             setOnClickListener { shareShiftAsImage(currentShift) }
         }
+        val btnTgText = createButton("💬 Текст в Telegram", "#0369A1", Color.WHITE).apply {
+            textSize = 13f
+            setOnClickListener { shareShiftAsText(currentShift) }
+        }
+        tgRow.addView(btnTgPhoto, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = dp(8)
+        })
+        tgRow.addView(btnTgText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+
+        summaryCard.addView(tgRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { topMargin = dp(10) })
+
         val btnExcelAll = createButton("📊 Журнал Excel", "#EAE2D3", Color.parseColor("#3B332A")).apply {
             textSize = 13f
             background = createRoundedBg("#EAE2D3", 10f, "#CFC5B2")
             setOnClickListener { exportExcelAndShare(shifts, "journal_prodazh.csv") }
         }
-        exportRow.addView(btnTgShift, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-            marginEnd = dp(8)
-        })
-        exportRow.addView(btnExcelAll, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-
-        summaryCard.addView(exportRow, LinearLayout.LayoutParams(
+        summaryCard.addView(btnExcelAll, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-        ).apply { topMargin = dp(10) })
+        ).apply { topMargin = dp(8) })
 
         root.addView(summaryCard, marginBottom(14))
 
@@ -301,7 +340,6 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(root)
         setContentView(scroll)
     }
-
     private fun saveRent() {
         if (currentShift.isClosed) {
             Toast.makeText(this, "Смена закрыта", Toast.LENGTH_SHORT).show()
@@ -361,17 +399,19 @@ class MainActivity : AppCompatActivity() {
         val sameDayCount = shifts.count { it.date.startsWith(baseDate) }
         val newTitleDate = if (sameDayCount == 0) baseDate else "$baseDate (смена ${sameDayCount + 1})"
         val defaultRent = if (prefs.contains("last_rent")) prefs.getFloat("last_rent", 0f).toDouble() else null
+        val defaultPavilion = prefs.getInt("last_pavilion", 8)
 
         currentShift = ShiftRecord(
             date = newTitleDate,
             startTime = getCurrentTime(),
+            pavilion = defaultPavilion,
             rent = defaultRent
         )
         shifts.add(0, currentShift)
         rentInput.setText(if (defaultRent != null) formatCleanNumber(defaultRent) else "")
         saveData()
         refreshAll()
-        Toast.makeText(this, "Открыта новая смена", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Открыта новая смена (Павильон $defaultPavilion)", Toast.LENGTH_SHORT).show()
     }
 
     private fun confirmClearHistory() {
@@ -383,7 +423,8 @@ class MainActivity : AppCompatActivity() {
                 expandedShiftIds.clear()
                 val today = getTodayDate()
                 val savedRent = if (prefs.contains("last_rent")) prefs.getFloat("last_rent", 0f).toDouble() else null
-                currentShift = ShiftRecord(date = today, startTime = getCurrentTime(), rent = savedRent)
+                val defaultPavilion = prefs.getInt("last_pavilion", 8)
+                currentShift = ShiftRecord(date = today, startTime = getCurrentTime(), pavilion = defaultPavilion, rent = savedRent)
                 shifts.add(currentShift)
                 rentInput.setText(if (savedRent != null) formatCleanNumber(savedRent) else "")
                 saveData()
@@ -396,6 +437,20 @@ class MainActivity : AppCompatActivity() {
     private fun refreshAll() {
         val startSuffix = if (currentShift.startTime.isNotEmpty()) " • старт в ${currentShift.startTime}" else ""
         shiftDateText.text = "Смена: ${currentShift.date}$startSuffix"
+
+        val pavilionsList = listOf(8, 11, 15)
+        pavilionButtons.forEachIndexed { index, btn ->
+            val pNum = pavilionsList[index]
+            if (currentShift.pavilion == pNum) {
+                btn.background = createRoundedBg("#FAF8F3", 9f, "#2563EB")
+                btn.setTextColor(Color.parseColor("#1D4ED8"))
+                btn.typeface = Typeface.DEFAULT_BOLD
+            } else {
+                btn.background = null
+                btn.setTextColor(Color.parseColor("#6E6254"))
+                btn.typeface = Typeface.DEFAULT
+            }
+        }
 
         if (currentShift.isClosed) {
             shiftStatusBadge.text = "ЗАКРЫТА"
@@ -587,7 +642,7 @@ class MainActivity : AppCompatActivity() {
             val currentTag = if (shift.id == currentShift.id) " • текущая" else ""
             val arrowTag = if (isExpanded) "▲ " else "▼ "
             val dateLbl = TextView(this).apply {
-                text = "$arrowTag${shift.date}$startTag$currentTag"
+                text = "$arrowTag${shift.date} • Пав. №${shift.pavilion}$startTag$currentTag"
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(Color.parseColor("#2C251D"))
@@ -663,19 +718,27 @@ class MainActivity : AppCompatActivity() {
             val btnsRow = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
             }
-            val btnImg = createButton("📸 Чек в Telegram", "#0284C7", Color.WHITE).apply {
+            val btnImg = createButton("📸 Чек", "#0284C7", Color.WHITE).apply {
                 textSize = 12f
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setPadding(dp(6), dp(8), dp(6), dp(8))
                 setOnClickListener { shareShiftAsImage(shift) }
             }
-            val btnCsv = createButton("📄 Excel за смену", "#EAE2D3", Color.parseColor("#3B332A")).apply {
+            val btnTxt = createButton("💬 Текст", "#0369A1", Color.WHITE).apply {
                 textSize = 12f
-                setPadding(dp(8), dp(8), dp(8), dp(8))
+                setPadding(dp(6), dp(8), dp(6), dp(8))
+                setOnClickListener { shareShiftAsText(shift) }
+            }
+            val btnCsv = createButton("📄 Excel", "#EAE2D3", Color.parseColor("#3B332A")).apply {
+                textSize = 12f
+                setPadding(dp(6), dp(8), dp(6), dp(8))
                 background = createRoundedBg("#EAE2D3", 10f, "#CFC5B2")
-                setOnClickListener { exportExcelAndShare(listOf(shift), "smena_${shift.date.replace('.', '_').replace(' ', '_')}.csv") }
+                setOnClickListener { exportExcelAndShare(listOf(shift), "smena_pav${shift.pavilion}_${shift.date.replace('.', '_').replace(' ', '_')}.csv") }
             }
             btnsRow.addView(btnImg, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = dp(6)
+                marginEnd = dp(5)
+            })
+            btnsRow.addView(btnTxt, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(5)
             })
             btnsRow.addView(btnCsv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
             card.addView(btnsRow)
@@ -705,6 +768,47 @@ class MainActivity : AppCompatActivity() {
             }
         }
     }
+    private fun shareShiftAsText(shift: ShiftRecord) {
+        try {
+            val sb = StringBuilder()
+            val statusStr = if (shift.isClosed) "Закрыта" else "Открыта"
+            val startStr = if (shift.startTime.isNotEmpty()) " (старт в ${shift.startTime})" else ""
+
+            sb.append("📋 ОТЧЁТ ПО СМЕНЕ\n")
+            sb.append("🏪 Павильон №${shift.pavilion}\n")
+            sb.append("📅 Дата: ${shift.date}$startStr • $statusStr\n")
+            sb.append("────────────────────\n")
+            sb.append("ПРОДАЖИ (${shift.sales.size}):\n")
+
+            if (shift.sales.isEmpty()) {
+                sb.append("Продаж за смену не было\n")
+            } else {
+                shift.sales.asReversed().forEachIndexed { idx, item ->
+                    val timePrefix = if (item.time.isNotEmpty()) "[${item.time}] " else ""
+                    val sign = if (item.profit >= 0) "+" else ""
+                    sb.append("${idx + 1}. $timePrefix${item.name}\n")
+                    sb.append("   Закуп: ${moneyFormat.format(item.buyPrice)} ₽ → Продажа: ${moneyFormat.format(item.sellPrice)} ₽ ($sign${moneyFormat.format(item.profit)} ₽)\n")
+                }
+            }
+
+            sb.append("────────────────────\n")
+            val rentText = if (shift.rent != null) "${moneyFormat.format(shift.rent!!)} ₽" else "не указана"
+            sb.append("Прибыль продаж: ${moneyFormat.format(shift.grossProfit)} ₽\n")
+            sb.append("Аренда за смену: $rentText\n")
+            sb.append("Итог после аренды: ${moneyFormat.format(shift.netAfterRent)} ₽\n")
+            sb.append("👤 Зарплата (60%): ${moneyFormat.format(shift.sellerSalary)} ₽\n")
+            sb.append("✅ Остаток после з/п: ${moneyFormat.format(shift.ownerRemainder)} ₽")
+
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, sb.toString())
+            }
+            startActivity(Intent.createChooser(sendIntent, "Отправить отчёт текстом в Telegram"))
+        } catch (e: Exception) {
+            Toast.makeText(this, "Ошибка отправки текста: ${e.message}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun shareShiftAsImage(shift: ShiftRecord) {
         try {
             val width = 1080
@@ -756,7 +860,7 @@ class MainActivity : AppCompatActivity() {
             y += 52f
             val statusStr = if (shift.isClosed) "Закрыта" else "Открыта"
             val startStr = if (shift.startTime.isNotEmpty()) " • Старт: ${shift.startTime}" else ""
-            canvas.drawText("Дата: ${shift.date}$startStr • $statusStr", padding, y, paintSub)
+            canvas.drawText("Павильон №${shift.pavilion} • ${shift.date}$startStr • $statusStr", padding, y, paintSub)
             y += 35f
             canvas.drawLine(padding, y, width - padding, y, paintLine)
             y += 55f
@@ -823,7 +927,7 @@ class MainActivity : AppCompatActivity() {
             drawTotalLine("Остаток после з/п:", "${moneyFormat.format(shift.ownerRemainder)} ₽", Color.parseColor("#059669"), true)
 
             val reportsDir = File(cacheDir, "reports").apply { mkdirs() }
-            val imgFile = File(reportsDir, "otchet_${shift.date.replace('.', '_').replace(' ', '_')}.png")
+            val imgFile = File(reportsDir, "otchet_pav${shift.pavilion}_${shift.date.replace('.', '_').replace(' ', '_')}.png")
             FileOutputStream(imgFile).use { out ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
@@ -843,7 +947,7 @@ class MainActivity : AppCompatActivity() {
     private fun exportExcelAndShare(targetShifts: List<ShiftRecord>, fileName: String) {
         try {
             val sb = StringBuilder()
-            sb.append("Дата смены;Начало смены;Статус;Время продажи;Наименование;Закуп;Цена продажи;Прибыль позиции;Аренда смены;Зарплата продавца 60%;Остаток после з/п\n")
+            sb.append("Дата смены;Павильон;Начало смены;Статус;Время продажи;Наименование;Закуп;Цена продажи;Прибыль позиции;Аренда смены;Зарплата продавца 60%;Остаток после з/п\n")
 
             targetShifts.forEach { shift ->
                 val status = if (shift.isClosed) "Закрыта" else "Открыта"
@@ -852,14 +956,14 @@ class MainActivity : AppCompatActivity() {
                 val remStr = formatCleanNumber(shift.ownerRemainder)
 
                 if (shift.sales.isEmpty()) {
-                    sb.append("${shift.date};${shift.startTime};$status;;Нет продаж;0;0;0;$rentStr;$salStr;$remStr\n")
+                    sb.append("${shift.date};Павильон ${shift.pavilion};${shift.startTime};$status;;Нет продаж;0;0;0;$rentStr;$salStr;$remStr\n")
                 } else {
                     shift.sales.asReversed().forEachIndexed { idx, item ->
                         val sCol = if (idx == 0) rentStr else ""
                         val salCol = if (idx == 0) salStr else ""
                         val remCol = if (idx == 0) remStr else ""
                         sb.append(
-                            "${shift.date};${shift.startTime};$status;${item.time};${item.name.replace(';', ',')};" +
+                            "${shift.date};Павильон ${shift.pavilion};${shift.startTime};$status;${item.time};${item.name.replace(';', ',')};" +
                             "${formatCleanNumber(item.buyPrice)};${formatCleanNumber(item.sellPrice)};" +
                             "${formatCleanNumber(item.profit)};$sCol;$salCol;$remCol\n"
                         )
@@ -897,6 +1001,7 @@ class MainActivity : AppCompatActivity() {
                     val id = obj.optString("id", UUID.randomUUID().toString())
                     val date = obj.getString("date")
                     val startTime = obj.optString("startTime", "")
+                    val pavilion = obj.optInt("pavilion", 8)
                     val rent = if (obj.isNull("rent")) null else obj.getDouble("rent")
                     val isClosed = obj.optBoolean("isClosed", false)
                     val salesArr = obj.getJSONArray("sales")
@@ -913,7 +1018,7 @@ class MainActivity : AppCompatActivity() {
                             )
                         )
                     }
-                    shifts.add(ShiftRecord(id = id, date = date, startTime = startTime, rent = rent, isClosed = isClosed, sales = salesList))
+                    shifts.add(ShiftRecord(id = id, date = date, startTime = startTime, pavilion = pavilion, rent = rent, isClosed = isClosed, sales = salesList))
                 }
             } catch (_: Exception) {}
         }
@@ -933,7 +1038,8 @@ class MainActivity : AppCompatActivity() {
             if (changed) saveData()
         } else {
             val defaultRent = if (prefs.contains("last_rent")) prefs.getFloat("last_rent", 0f).toDouble() else null
-            currentShift = ShiftRecord(date = today, startTime = getCurrentTime(), rent = defaultRent)
+            val defaultPavilion = prefs.getInt("last_pavilion", 8)
+            currentShift = ShiftRecord(date = today, startTime = getCurrentTime(), pavilion = defaultPavilion, rent = defaultRent)
             shifts.add(0, currentShift)
             saveData()
         }
@@ -946,6 +1052,7 @@ class MainActivity : AppCompatActivity() {
                 put("id", shift.id)
                 put("date", shift.date)
                 put("startTime", shift.startTime)
+                put("pavilion", shift.pavilion)
                 if (shift.rent == null) put("rent", JSONObject.NULL) else put("rent", shift.rent)
                 put("isClosed", shift.isClosed)
                 val sArr = JSONArray()
