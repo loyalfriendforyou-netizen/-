@@ -5,12 +5,12 @@ plugins {
 
 android {
     namespace = "com.custom.salesprofit"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.custom.salesprofit"
         minSdk = 24
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 1
         versionName = "1.0"
     }
@@ -28,9 +28,8 @@ android {
         jvmTarget = "17"
     }
 }
+
 dependencies {
-    implementation(platform("org.jetbrains.kotlin:kotlin-bom:1.9.22"))
     implementation("androidx.core:core-ktx:1.12.0")
     implementation("androidx.appcompat:appcompat:1.6.1")
 }
-
